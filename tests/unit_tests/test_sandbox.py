@@ -9,6 +9,7 @@ import pytest
 from tenki_sandbox import (
     CommandTimeoutError,
     PermissionDeniedError,
+    PrimitiveTimeoutError,
     SandboxError,
     SessionNotFoundError,
 )
@@ -51,21 +52,37 @@ def test_execute_stdout_only() -> None:
 
 def test_execute_combines_stdout_and_stderr() -> None:
     sandbox = _mock_sandbox()
+    # With `2>&1` the shell interleaves stderr into stdout before the SDK
+    # captures it, so the merged text arrives on stdout. The adapter no longer
+    # merges streams itself.
     sandbox.shell.return_value = make_command_result(
-        stdout=b"out\n",
-        stderr=b"warn\n",
+        stdout=b"out\nwarn\n",
         exit_code=2,
     )
     backend = TenkiSandbox(sandbox=sandbox)
 
-    result = backend.execute("do-thing")
+    result = backend.execute("do-thing 2>&1")
 
-    assert "out\n" in result.output
-    assert "warn\n" in result.output
+    assert "out" in result.output
+    assert "warn" in result.output
     assert result.exit_code == 2
 
 
 def test_execute_stderr_only() -> None:
+    sandbox = _mock_sandbox()
+    # `2>&1` routes the error-only output to stdout.
+    sandbox.shell.return_value = make_command_result(stdout=b"boom\n", exit_code=1)
+    backend = TenkiSandbox(sandbox=sandbox)
+
+    result = backend.execute("false 2>&1")
+
+    assert result.output == "boom\n"
+    assert result.exit_code == 1
+
+
+def test_execute_falls_back_to_stderr_when_stdout_empty() -> None:
+    # Without `2>&1`, error-only output stays on stderr; the adapter surfaces
+    # it only because stdout is empty, so it is not lost.
     sandbox = _mock_sandbox()
     sandbox.shell.return_value = make_command_result(stderr=b"boom\n", exit_code=1)
     backend = TenkiSandbox(sandbox=sandbox)
@@ -74,6 +91,22 @@ def test_execute_stderr_only() -> None:
 
     assert result.output == "boom\n"
     assert result.exit_code == 1
+
+
+def test_execute_prefers_stdout_and_does_not_merge_stderr() -> None:
+    # When stdout has content, stderr is NOT appended (no adapter-side merging).
+    sandbox = _mock_sandbox()
+    sandbox.shell.return_value = make_command_result(
+        stdout=b"out\n",
+        stderr=b"warn\n",
+        exit_code=0,
+    )
+    backend = TenkiSandbox(sandbox=sandbox)
+
+    result = backend.execute("do-thing")
+
+    assert result.output == "out\n"
+    assert "warn" not in result.output
 
 
 def test_execute_passes_explicit_timeout() -> None:
@@ -116,6 +149,38 @@ def test_execute_timeout_maps_to_124() -> None:
     assert result.exit_code == _TIMEOUT_EXIT_CODE
     assert "timed out" in result.output
     assert "7" in result.output
+
+
+@pytest.mark.parametrize(
+    "exc",
+    [
+        CommandTimeoutError("command deadline exceeded"),
+        PrimitiveTimeoutError("primitive deadline exceeded"),
+        TimeoutError("socket timed out"),
+    ],
+)
+def test_execute_all_timeout_types_map_to_124(exc: Exception) -> None:
+    sandbox = _mock_sandbox()
+    sandbox.shell.side_effect = exc
+    backend = TenkiSandbox(sandbox=sandbox, timeout=9)
+
+    result = backend.execute("sleep 999")
+
+    assert result.exit_code == _TIMEOUT_EXIT_CODE
+    assert "timed out" in result.output
+    assert "9" in result.output
+
+
+def test_execute_sandbox_error_maps_to_exit_1() -> None:
+    sandbox = _mock_sandbox()
+    sandbox.shell.side_effect = SandboxError("rpc unavailable")
+    backend = TenkiSandbox(sandbox=sandbox)
+
+    result = backend.execute("echo hi")
+
+    assert result.exit_code == 1
+    assert "rpc unavailable" in result.output
+    assert result.truncated is False
 
 
 # --------------------------------------------------------------------------- #

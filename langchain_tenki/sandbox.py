@@ -14,6 +14,7 @@ from deepagents.backends.sandbox import BaseSandbox
 from tenki_sandbox import (
     CommandTimeoutError,
     PermissionDeniedError,
+    PrimitiveTimeoutError,
     SandboxError,
 )
 
@@ -82,8 +83,10 @@ class TenkiSandbox(BaseSandbox):
 
         The command runs via `Sandbox.shell()`, i.e. through `bash -lc`, so
         shell features (pipes, redirection, globbing, `&&`) work as written.
-        stdout and stderr are combined into a single `output` string, matching
-        what the inherited file-operation helpers expect.
+        `output` is the command's stdout; when stdout is empty the command's
+        stderr is returned instead, so error-only output is not lost. To
+        capture both streams interleaved into a single output, append `2>&1`
+        to the command string.
 
         Args:
             command: Shell command string to execute.
@@ -91,24 +94,30 @@ class TenkiSandbox(BaseSandbox):
                 complete. If `None`, uses the backend's default timeout.
 
         Returns:
-            `ExecuteResponse` with combined output and exit code. A command that
-            exceeds the timeout returns exit code 124 (the conventional
-            timeout exit status) rather than raising.
+            `ExecuteResponse` with the command output and exit code. A command
+            that exceeds the timeout returns exit code 124 (the conventional
+            timeout exit status); any other sandbox/RPC error returns exit code
+            1. Both cases return a structured response rather than raising.
         """
         effective_timeout = timeout if timeout is not None else self._default_timeout
         try:
             result = self._sandbox.shell(command, timeout=effective_timeout)
-        except CommandTimeoutError:
+        except (CommandTimeoutError, PrimitiveTimeoutError, TimeoutError):
             return ExecuteResponse(
                 output=f"Command timed out after {effective_timeout} seconds",
                 exit_code=_TIMEOUT_EXIT_CODE,
                 truncated=False,
             )
+        except SandboxError as err:
+            return ExecuteResponse(
+                output=f"Sandbox error: {err}",
+                exit_code=1,
+                truncated=False,
+            )
 
         output = result.stdout_text
-        stderr = result.stderr_text
-        if stderr:
-            output = f"{output}{stderr}" if output else stderr
+        if not output:
+            output = result.stderr_text
 
         return ExecuteResponse(
             output=output,
