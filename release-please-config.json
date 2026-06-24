@@ -1,0 +1,11 @@
+{
+  "$schema": "https://raw.githubusercontent.com/googleapis/release-please/main/schemas/config.json",
+  "packages": {
+    ".": {
+      "release-type": "python",
+      "package-name": "langchain-tenki",
+      "extra-files": ["langchain_tenki/_version.py"],
+      "changelog-path": "CHANGELOG.md"
+    }
+  }
+}
