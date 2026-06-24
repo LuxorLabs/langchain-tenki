@@ -23,8 +23,8 @@ from tenki_sandbox import (
 # to the model so it can react to timeouts the same way across backends.
 _TIMEOUT_EXIT_CODE = 124
 
-# Default command timeout in seconds, mirroring `langchain-daytona`. Applied
-# when `execute()` is called without an explicit `timeout`.
+# Default command timeout in seconds, applied when `execute()` is called
+# without an explicit `timeout`.
 _DEFAULT_TIMEOUT = 30 * 60
 
 
@@ -38,8 +38,7 @@ class TenkiSandbox(BaseSandbox):
     (`execute`, `upload_files`, `download_files`) and the `id` property are
     implemented here, on top of the `tenki-sandbox` SDK.
 
-    Usage mirrors the Daytona integration:
-
+    Example:
     ```python
     from tenki_sandbox import Sandbox
 

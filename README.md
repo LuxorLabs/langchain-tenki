@@ -27,9 +27,6 @@ them** and translates. When the agent says "run this command" or "save this
 file," this package passes the request to Tenki, gets the result back, and hands
 it to the agent in the format it expects.
 
-> If you've heard of the official `langchain-daytona` package, this is the exact
-> same idea — just for Tenki instead of Daytona.
-
 ```text
    ┌──────────────┐      ┌───────────────────┐      ┌──────────────────────┐
    │  AI agent    │ ───▶ │   langchain-tenki  │ ───▶ │   Tenki sandbox      │
@@ -157,6 +154,12 @@ present:
 ```bash
 TENKI_API_KEY=... pytest tests/integration_tests -q
 ```
+
+This includes the LangChain **sandbox standard conformance suite**
+(`tests/integration_tests/test_standard.py`), which subclasses
+`langchain_tests.integration_tests.SandboxIntegrationTests` — the canonical
+suite every Deep Agents sandbox backend is expected to pass. Running it against
+a live sandbox is the final check before publishing a new release.
 
 ## Releases & versioning
 
