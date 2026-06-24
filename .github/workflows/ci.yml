@@ -1,0 +1,72 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    name: Lint, format & type-check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install
+        run: pip install -e ".[lint,typing]"
+      - name: Ruff check
+        run: ruff check .
+      - name: Ruff format
+        run: ruff format --check .
+      - name: mypy
+        run: mypy langchain_tenki
+
+  unit-tests:
+    name: Unit tests (py${{ matrix.python-version }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Install
+        run: pip install -e ".[test]"
+      - name: Run unit tests
+        run: pytest tests/unit_tests -q
+
+  integration-tests:
+    name: Integration tests (gated)
+    runs-on: ubuntu-latest
+    # Secrets are unavailable on fork PRs, so only attempt this on first-party
+    # pushes and manual runs. The step itself no-ops if the key is absent.
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    env:
+      TENKI_API_KEY: ${{ secrets.TENKI_API_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install
+        run: pip install -e ".[test]"
+      - name: Run integration tests
+        run: |
+          if [ -z "$TENKI_API_KEY" ]; then
+            echo "TENKI_API_KEY secret not configured; skipping integration tests."
+            exit 0
+          fi
+          pytest tests/integration_tests -q
