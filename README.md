@@ -108,10 +108,13 @@ package provides three core ones, and **builds the rest on top of them for free*
 
 A few sensible behaviors worth knowing:
 
-- **Output** combines what the command prints normally *and* its error messages,
-  so nothing is lost.
-- **Timeouts** are handled gracefully: if a command runs too long it's stopped
-  and reported as a timeout instead of hanging forever.
+- **Output** is the command's normal output (stdout). If a command only prints
+  an error message, that error is returned instead so nothing is lost. To get a
+  command's normal output *and* its error messages together, add `2>&1` to the
+  command (e.g. `my-command 2>&1`).
+- **Errors don't crash your program:** if a command times out or the sandbox has
+  a problem, you get a clear result back (with a non-zero status) instead of an
+  exception — timeouts report status `124`, other sandbox errors report `1`.
 - **Batches keep going:** if you upload or download several files and one fails,
   the others still succeed and you get a clear per-file status.
 
@@ -160,6 +163,17 @@ TENKI_API_KEY=... pytest tests/integration_tests -q
 `langchain-tenki` tracks [Deep Agents](https://github.com/langchain-ai/deepagents)
 and the [`tenki-sandbox`](https://pypi.org/project/tenki-sandbox/) SDK. Releases
 are automated; see the [CHANGELOG](CHANGELOG.md) for what changed in each version.
+
+Releases are managed by
+[release-please](https://github.com/googleapis/release-please), which opens a
+release PR from Conventional Commits. The `release-please` workflow authenticates
+with a `RELEASE_PLEASE_TOKEN` repository secret (a GitHub PAT) rather than the
+default `GITHUB_TOKEN`, so that the release PR and tags it creates can trigger CI
+and the publish workflow. **A maintainer must add this secret once:** create a
+classic PAT with the `repo` scope (or a fine-grained PAT with `contents: write`
+and `pull-requests: write` for this repository) from an account with write
+access, then save it as the `RELEASE_PLEASE_TOKEN` secret under
+**Settings → Secrets and variables → Actions**.
 
 ## License
 
